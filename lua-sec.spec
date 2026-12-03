@@ -1,72 +1,62 @@
-%define luaver 5.1
-%define lualibdir %{_libdir}/lua/%{luaver}
-%define luapkgdir %{_datadir}/lua/%{luaver}
-%define oname luasec
+%global luaver %(lua -e 'print(_VERSION)' | cut -d ' ' -f 2)
+%global lualibdir %{_libdir}/lua/%{luaver}
+%global luapkgdir %{_datadir}/lua/%{luaver}
 
-Name:           lua-sec
-Version:        0.4
-Release:        4
-Summary:        OpenSSL binding for Lua
-Group:          Development/Other
-License:        MIT
-URL:            https://www.inf.puc-rio.br/~brunoos/luasec/
-Source0:        http://luaforge.net/frs/download.php/4255/%{oname}-%{version}.tar.gz
-Patch0:		luasec-0.4-fix-link.patch
-BuildRoot:      %{_tmppath}/%{name}-%{version}-%{release}-buildroot
+Name:		lua-sec
+Version:	1.3.2
+Release:	1
+Summary:	OpenSSL binding for Lua
+License:	MIT
+Group:		Development/Other
+URL:		https://github.com/lunarmodules/luasec
+Source0:	https://github.com/lunarmodules/luasec/archive/refs/tags/v%{version}.tar.gz#/luasec-%{version}.tar.gz
+
 BuildRequires:	make
-BuildRequires:  lua >= %{luaver}, lua-devel >= %{luaver}
-BuildRequires:  openssl-devel 
-Requires:       lua >= %{luaver}
-Requires:       lua-socket
+BuildRequires:	lua-devel
+BuildRequires:	lua
+BuildRequires:	lua-socket
+BuildRequires:	pkgconfig(libssl)
+Requires:	lua
+Requires:	lua-socket
 
 %description
-LuaSec is a binding for OpenSSL library to provide TLS/SSL communication. 
-This version delegates to LuaSocket the TCP connection establishment 
-between the client and server. Then LuaSec uses this connection to start 
-a secure TLS/SSL session.
-
+LuaSec is a binding to OpenSSL. It takes a TCP socket from LuaSocket
+and starts a TLS session on it. The small static copy of LuaSocket's
+buffer and I/O helpers is part of this module: those symbols are not
+exported by the system socket module.
 
 %prep
-%setup -q -n %{oname}-%{version}
-%patch0 -p0
+%autosetup -n luasec-%{version}
+# The linux target overwrites CFLAGS with -O2 and never uses RPM_OPT_FLAGS,
+# so the objects have no debug info and the debugsource package is empty.
+sed -i \
+	-e 's|^LNX_CFLAGS=.*|LNX_CFLAGS=%{optflags} -fPIC $(INCDIR) $(DEFS)|' \
+	-e 's|^LNX_LDFLAGS=.*|LNX_LDFLAGS=%{build_ldflags} -shared $(LIBDIR)|' \
+	src/Makefile
 
 %build
-#perl -pi -e 's/(CFLAGS =)/$1 -fPIC/' config
-#echo 'LUA_VERSION_NUM=501' >> config 
-%make  linux
+# Command-line LIBS replaces the makefile assignment. --no-undefined
+# needs liblua on that line; the bundled socket archive references it.
+%make_build linux \
+	CC=%{__cc} \
+	INC_PATH="-I%{_includedir}" \
+	LIB_PATH="-L%{_libdir}" \
+	LIBS="-lssl -lcrypto -lluasocket -llua -lm" \
+	LUAPATH=%{luapkgdir} \
+	LUACPATH=%{lualibdir}
 
 %install
-rm -rf %{buildroot}
-mkdir -p $RPM_BUILD_ROOT%{lualibdir} $RPM_BUILD_ROOT%{luapkgdir}
-make install LUACPATH=$RPM_BUILD_ROOT%{lualibdir} LUAPATH=$RPM_BUILD_ROOT%{luapkgdir}
+%make_install \
+	LUAPATH=%{luapkgdir} \
+	LUACPATH=%{lualibdir}
 
-%clean
-rm -rf $RPM_BUILD_ROOT
-
+%check
+export LUA_CPATH="%{buildroot}%{lualibdir}/?.so;;"
+export LUA_PATH="%{buildroot}%{luapkgdir}/?.lua;%{buildroot}%{luapkgdir}/?/init.lua;;"
+lua -e 'require("ssl")'
 
 %files
-%defattr(-,root,root,-)
-%doc CHANGELOG samples/*
-%{lualibdir}/*
-%{luapkgdir}/*
-
-
-%changelog
-* Mon Dec 06 2010 Oden Eriksson <oeriksson@mandriva.com> 0.4-3mdv2011.0
-+ Revision: 612781
-- the mass rebuild of 2010.1 packages
-
-* Mon Apr 19 2010 Funda Wang <fwang@mandriva.org> 0.4-2mdv2010.1
-+ Revision: 536627
-- link against lua 5.1
-
-* Tue Feb 02 2010 Rémy Clouard <shikamaru@mandriva.org> 0.4-1mdv2010.1
-+ Revision: 499821
-- update to 0.4
-
-* Fri May 01 2009 Michael Scherer <misc@mandriva.org> 0.3.1-1mdv2010.0
-+ Revision: 369964
-- add BuildRequires
-- import lua-sec
-
-
+%doc CHANGELOG LICENSE README.md
+%{lualibdir}/ssl.so
+%{luapkgdir}/ssl.lua
+%{luapkgdir}/ssl
