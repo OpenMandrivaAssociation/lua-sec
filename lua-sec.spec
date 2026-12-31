@@ -4,7 +4,7 @@
 
 Name:		lua-sec
 Version:	1.3.2
-Release:	1
+Release:	2
 Summary:	OpenSSL binding for Lua
 License:	MIT
 Group:		Development/Other
